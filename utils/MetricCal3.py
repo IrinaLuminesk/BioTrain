@@ -221,7 +221,8 @@ class MetricCal3():
         return precision_score(
             y_true=self.y_true,
             y_pred=self.y_preds,
-            average="macro"
+            average="macro",
+            zero_division=0
         )
 
     @property
@@ -229,7 +230,8 @@ class MetricCal3():
         return recall_score(
             y_true=self.y_true,
             y_pred=self.y_preds,
-            average="macro"
+            average="macro",
+            zero_division=0
         )
 
     @property
@@ -237,7 +239,8 @@ class MetricCal3():
         return f1_score(
             y_true=self.y_true,
             y_pred=self.y_preds,
-            average="macro"
+            average="macro",
+            zero_division=0
         )
 
     @property

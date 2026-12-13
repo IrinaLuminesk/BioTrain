@@ -4,6 +4,7 @@ import argparse
 import random
 import numpy as np
 from tqdm import tqdm
+from learning_rate_helper.learning_rate import PiecewiseScheduler, WarmupCosineScheduler
 from model_builder.baseline_model2 import Model
 from dataset_helper.DatasetLoader2 import DatasetLoader as ArcFaceDatasetLoader
 from dataset_helper.DatasetLoader import DatasetLoader as PairDatasetLoader
@@ -119,7 +120,33 @@ def main():
     head_type = int(config["TRAIN"]["TRAIN_PARA"]["HEAD_TYPE"])
 
     #Learning_rate
-    # Learning_rate_para = config["TRAIN"]["LEARNING_RATE"]["PieceWise"]
+    learning_rate_type = int(config["TRAIN"]["TRAIN_PARA"]["LEARNING_RATE_TYPE"])
+    learning_rate_para = None
+    match learning_rate_type:
+        case 1:
+            learning_rate_para = config["TRAIN"]["LEARNING_RATE"]["PieceWise"]
+            lr_schedule = PiecewiseScheduler(
+                start_lr=learning_rate_para["START_LR"],
+                max_lr=learning_rate_para["MAX_LR"],
+                min_lr=learning_rate_para["MIN_LR"],
+                rampup_epochs=learning_rate_para["RAMPUP_EPOCHS"],
+                sustain_epochs=learning_rate_para["SUSTAIN_EPOCHS"],
+                exp_decay=learning_rate_para["EXP_DECAY"]
+            )
+            print("Training using PiecewiseScheduler")
+        case 2:
+            learning_rate_para = config["TRAIN"]["LEARNING_RATE"]["WarmupCosine"]
+            lr_schedule = WarmupCosineScheduler(
+                start_lr=learning_rate_para["START_LR"],
+                max_lr=learning_rate_para["MAX_LR"],
+                min_lr=learning_rate_para["MIN_LR"],
+                rampup_epochs=learning_rate_para["RAMPUP_EPOCHS"],
+                sustain_epochs=learning_rate_para["SUSTAIN_EPOCHS"],
+                total_epochs=end_epoch
+            )
+            print("Training using WarmupCosineScheduler")
+        case _:
+            raise ValueError("Not valid learning rate")
 
     #Optional
     save_checkpoint = config["TRAIN"]["OPTIONAL"]["SAVE_CHECKPOINT"]
@@ -161,15 +188,10 @@ def main():
     train_criterion = nn.CrossEntropyLoss()
 
 
-    optimizer = optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-2)
+    optimizer = optim.AdamW(model.parameters(), lr=learning_rate_para["MAX_LR"], weight_decay=1e-2)
 
 
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-        optimizer,
-        T_max=end_epoch,
-        eta_min=1e-6
-    )
-    print("Training using CosineAnnealingLR")
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_schedule)
     best_eer = 999999999999
 
     if resume == True:

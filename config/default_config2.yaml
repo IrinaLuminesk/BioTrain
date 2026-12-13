@@ -5,7 +5,7 @@
 DDP_TRAIN: FALSE
 
 DATASET:
-  # TRAIN_FOLDER: "/content/dataset2/train"
+  TRAIN_FOLDER: "/content/dataset2/train"
   # TRAIN_SAMPLE: 14000
   VAL_FOLDER: "/content/dataset2/val"
   VAL_SAMPLE: 4000
@@ -26,6 +26,7 @@ TRAIN:
     MODEL_TYPE: 1
     HEAD_TYPE: 1
     EMBEDDING_DIM: 512
+    LEARNING_RATE_TYPE: 1 
     BEGIN_EPOCH: 0
     END_EPOCH: 20
     LAST_EPOCH: 0
@@ -41,4 +42,19 @@ TRAIN:
     SAVE_METRICS: TRUE
     METRICS_PATH: "./metrics/metrics.csv"
     TAR_AT_FAR: [0.01, 0.001, 0.0001, 0.00001]
+  LEARNING_RATE:
+    PieceWise:
+      START_LR: 0.0001
+      MAX_LR: 0.0005
+      MIN_LR: 0.0001
+      RAMPUP_EPOCHS: 5
+      SUSTAIN_EPOCHS: 5
+      EXP_DECAY: 0.8
+    WarmupCosine: 
+      START_LR: 0.00001
+      MAX_LR: 0.00005
+      MIN_LR: 0.00003
+      RAMPUP_EPOCHS: 5
+      SUSTAIN_EPOCHS: 5
+      COS_DECAY: 10
   TRANSFORM: TRUE
