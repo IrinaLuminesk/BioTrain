@@ -12,7 +12,7 @@ from sklearn.metrics import (
     precision_score,
     roc_curve
 )
-
+#Dùng riêng cho Triplet loss và contrastive loss 
 #Bổ sung thêm similar type cho đồng bộ
 class MetricCal2():
     def __init__(

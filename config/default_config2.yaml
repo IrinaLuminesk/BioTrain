@@ -14,9 +14,9 @@ DATASET:
 
 TRAIN:
   DATA:
-    # PAIR_TYPE: 2 #1 Contrastive Loss, 2 Triplet Loss
-    # SIMILAR_TYPE: 1 #1 Euclidean, 2 Cosine 
-    # MARGIN: 0.5
+    PAIR_TYPE: 2 #1 Contrastive Loss, 2 Triplet Loss
+    SIMILAR_TYPE: 1 #1 Euclidean, 2 Cosine 
+    MARGIN: 0.5
     IMAGE_SIZE: [224, 224]
     BATCH_SIZE: 64
     SHUFFLE: True

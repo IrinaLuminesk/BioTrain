@@ -6,8 +6,9 @@ import numpy as np
 from tqdm import tqdm
 from model_builder.baseline_model2 import Model
 from dataset_helper.DatasetLoader2 import DatasetLoader as ArcFaceDatasetLoader
+from dataset_helper.DatasetLoader import DatasetLoader as PairDatasetLoader
 from loss_helper.LossFunction import LossFunction
-from utils.MetricCal2 import MetricCal2
+from utils.MetricCal3 import MetricCal3 
 from utils.Utilities import Get_Min_EER, Loading_Checkpoint, Saving_Best, Saving_Checkpoint, Saving_Metric3, YAML_Reader, get_valid_far_targets
 
 import torch
@@ -40,21 +41,22 @@ def set_seed(seed=42):
 
 def train(epoch: int, end_epoch: int, model, loader, criterion, optimizer, device):
     model.train()
-    # metrics = MetricCal2(device=device, pair_type=pair_type, similar_type=similar_type)
+    metrics = MetricCal3(device=device)
     for images, labels in tqdm(loader, total=len(loader), desc="Training epoch [{0}/{1}]".
                                 format(epoch, end_epoch)):
         optimizer.zero_grad()
         images = images.to(device, non_blocking=True)
         labels = labels.to(device, non_blocking=True)
-        logits = model(images, labels)
+        logits, _ = model(images, labels)
         loss = criterion(logits, labels)
         loss.backward()
         optimizer.step()
-    return 0
+        metrics.update_train(loss=loss, logits=logits, labels=labels)
+    return metrics
 
 def validate(epoch, end_epoch, model, pair_type, similar_type, loader, criterion, device):
     model.eval()
-    metrics = MetricCal2(device=device, pair_type=pair_type, similar_type=similar_type)
+    metrics = MetricCal3(device=device, pair_type=pair_type, similar_type=similar_type)
     with torch.no_grad():
         for batch in tqdm(loader, total=len(loader), desc="Validating epoch [{0}/{1}]".
                                 format(epoch, end_epoch)):
@@ -63,16 +65,16 @@ def validate(epoch, end_epoch, model, pair_type, similar_type, loader, criterion
                     imgs1, imgs2, labels = batch
                     imgs1, imgs2 = imgs1.to(device, non_blocking=True), imgs2.to(device, non_blocking=True)
                     labels = labels.to(device, non_blocking=True)
-                    embs1, embs2 = model(x1=imgs1, x2=imgs2)
+                    embs1, embs2 = model(imgs1), model(imgs2)
                     loss = criterion(embs1=embs1, embs2=embs2, labels=labels)
-                    metrics.update(loss=loss, embs1=embs1, embs2=embs2, labels=labels)
+                    metrics.update_test(loss=loss, embs1=embs1, embs2=embs2, labels=labels)
                 case 2:
                     anchor_imgs, positive_imgs, negative_imgs = batch
                     anchor_imgs = anchor_imgs.to(device, non_blocking=True)
                     positive_imgs, negative_imgs = positive_imgs.to(device, non_blocking=True), negative_imgs.to(device, non_blocking=True)
-                    embs1, embs2, embs3 = model(x1=anchor_imgs, x2=positive_imgs, x3=negative_imgs)
+                    embs1, embs2, embs3 = model(anchor_imgs), model(positive_imgs), model(negative_imgs)
                     loss = criterion(embs1=embs1, embs2=embs2, embs3=embs3)
-                    metrics.update(loss=loss, embs1=embs1, embs2=embs2, embs3=embs3)
+                    metrics.update_test(loss=loss, embs1=embs1, embs2=embs2, embs3=embs3)
                 case _:
                     raise ValueError(
                     f"Invalid pair_type: {pair_type}. Expected 1 or 2.")
@@ -102,9 +104,9 @@ def main():
 
     #Training parameters
     img_size = config["TRAIN"]["DATA"]["IMAGE_SIZE"]
-    # pair_type = int(config["TRAIN"]["DATA"]["PAIR_TYPE"])
-    # similar_type = int(config["TRAIN"]["DATA"]["SIMILAR_TYPE"])
-    # margin = float(config["TRAIN"]["DATA"]["MARGIN"])
+    pair_type = int(config["TRAIN"]["DATA"]["PAIR_TYPE"])
+    similar_type = int(config["TRAIN"]["DATA"]["SIMILAR_TYPE"])
+    margin = float(config["TRAIN"]["DATA"]["MARGIN"])
     enabled_transform = config["TRAIN"]["TRANSFORM"]
     begin_epoch = config["TRAIN"]["TRAIN_PARA"]["BEGIN_EPOCH"] 
     end_epoch = config["TRAIN"]["TRAIN_PARA"]["END_EPOCH"]
@@ -138,24 +140,24 @@ def main():
         mean=mean,
         img_size=img_size,
         enable_transform=enabled_transform)
-    num_classes = train_data.num_classes()
     training_loader = train_data.dataset_loader()
+    num_classes = train_data.num_classes()
 
-    # val_data = DatasetLoader(
-    #     path=val_path,
-    #     pair_type=pair_type,
-    #     batch_size=batch_size,
-    #     number_of_sample=val_sample,
-    #     std=std,
-    #     mean=mean,
-    #     img_size=img_size,
-    #     enable_transform=False)
-    # val_loader = val_data.dataset_loader("val")
-    # val_negative_pair = get_negative_pair_number(val_sample, pair_type)
+    val_data = PairDatasetLoader(
+        path=val_path,
+        pair_type=pair_type,
+        batch_size=batch_size,
+        number_of_sample=val_sample,
+        std=std,
+        mean=mean,
+        img_size=img_size,
+        enable_transform=False)
+    val_loader = val_data.dataset_loader("val")
+    val_negative_pair = get_negative_pair_number(val_sample, pair_type)
     
     model = Model(model_type=model_type, embedding_dim=embedding_dim, head_type=head_type, num_classes=num_classes).to(device)
 
-    # val_criterion = LossFunction(pair_type=pair_type, margin=margin, similar_type=similar_type)
+    val_criterion = LossFunction(pair_type=pair_type, margin=margin, similar_type=similar_type)
     train_criterion = nn.CrossEntropyLoss()
 
 
@@ -167,16 +169,16 @@ def main():
         T_max=end_epoch,
         eta_min=1e-6
     )
-    # print("Training using CosineAnnealingLR")
-    # best_eer = 999999999999
+    print("Training using CosineAnnealingLR")
+    best_eer = 999999999999
 
-    # if resume == True:
-    #     begin_epoch = Loading_Checkpoint(path=checkpoint_path,
-    #                                      model=model,
-    #                                      optimizer=optimizer,
-    #                                      scheduler=scheduler,
-    #                                      device=device)
-    #     best_eer = Get_Min_EER(metrics_path)
+    if resume == True:
+        begin_epoch = Loading_Checkpoint(path=checkpoint_path,
+                                         model=model,
+                                         optimizer=optimizer,
+                                         scheduler=scheduler,
+                                         device=device)
+        best_eer = Get_Min_EER(metrics_path)
     for epoch in range(begin_epoch, end_epoch):
         train_metrics = train(epoch, 
                                 end_epoch,
@@ -185,49 +187,77 @@ def main():
                                 criterion=train_criterion, 
                                 optimizer=optimizer, 
                                 device=device)
+        train_loss, train_accuracy = train_metrics.avg_loss, train_metrics.Accuracy_score
+        train_metric_values = {
+            "train_loss": train_loss,
+            "train_acc": train_accuracy,
+            "train_pre": train_metrics.Precision_score,
+            "train_rec": train_metrics.Recall_score,
+            "train_f1": train_metrics.F1_score,
+        }
         scheduler.step()
         print()
         
-        # val_metrics = validate(epoch, 
-        #                        end_epoch, 
-        #                        model=model, 
-        #                        pair_type=pair_type, 
-        #                        similar_type=similar_type,
-        #                        loader=val_loader, 
-        #                        criterion=val_criterion, 
-        #                        device=device)
+        val_metrics = validate(epoch, 
+                               end_epoch, 
+                               model=model, 
+                               pair_type=pair_type, 
+                               similar_type=similar_type,
+                               loader=val_loader, 
+                               criterion=val_criterion, 
+                               device=device)
+        val_EER, val_EER_threshold = val_metrics.get_threshold()
+        val_loss = val_metrics.avg_loss
+        val_far_threshold = get_valid_far_targets(num_negative_pairs=val_negative_pair, far_targets=tar_at_fars)
+        val_tar_metrics = {}
+        for far in val_far_threshold:
+            tar, threshold = val_metrics.get_tar_at_far(far)
+            far_name = f"{far * 100:g}"
+            val_tar_metrics[f"v_tar_{far_name}"] = tar
+            val_tar_metrics[f"v_tar_{far_name}_threshold"] = threshold
+        val_metric_values = {
+            "val_loss": val_loss,
+            "val_EER": val_EER,
+            "val_EER_threshold": val_EER_threshold,
+            "val_acc": val_metrics.Accuracy_score,
+            "val_pre": val_metrics.Precision_score,
+            "val_rec": val_metrics.Recall_score,
+            "val_f1": val_metrics.F1_score,
+            "val_ROC_AUC": val_metrics.ROC_AUC,
+            **val_tar_metrics
+        }
         print()
 
-        # if save_checkpoint == True:
-        #     Saving_Checkpoint(epoch=epoch, 
-        #                     model=model, 
-        #                     optimizer=optimizer, 
-        #                     scheduler=scheduler,
-        #                     last_epoch=epoch, 
-        #                     path=checkpoint_path)
+        if save_checkpoint == True:
+            Saving_Checkpoint(epoch=epoch, 
+                            model=model, 
+                            optimizer=optimizer, 
+                            scheduler=scheduler,
+                            last_epoch=epoch, 
+                            path=checkpoint_path)
 
-        # print("Epoch [{0}/{1}]: Training loss: {2}, EER: {3}".
-        #     format(epoch, end_epoch, train_loss, train_EER))
-        # print("Epoch [{0}/{1}]: Validation loss: {2}, EER: {3}".
-        #     format(epoch, end_epoch, val_loss, val_EER))
-        # if val_EER < best_eer:
-        #     if save_best == True:
-        #         print("Validation EER improve from {0} to {1} at epoch {2}. Saving best result".
-        #             format(round(best_eer, 4), round(val_EER, 4),  epoch))
-        #         Saving_Best(model, best_path)
-        #     else:
-        #         print("Validation accuracy improve from {0} to {1} at epoch {2}".
-        #             format(round(best_eer, 4), round(val_EER, 4),  epoch))
-        #     best_eer = val_EER
-        #     epochs_no_improve = 0  # reset patience
-        # else:
-        #     epochs_no_improve += 1
-        # if save_metrics:
-        #     Saving_Metric3(epoch=epoch, 
-        #                    path=metrics_path,
-        #                    **train_metric_values,
-        #                    **val_metric_values
-                        # )
+        print("Epoch [{0}/{1}]: Training loss: {2}, Training Acc: {3}".
+            format(epoch, end_epoch, train_loss, train_accuracy))
+        print("Epoch [{0}/{1}]: Validation loss: {2}, EER: {3}".
+            format(epoch, end_epoch, val_loss, val_EER))
+        if val_EER < best_eer:
+            if save_best == True:
+                print("Validation EER improve from {0} to {1} at epoch {2}. Saving best result".
+                    format(round(best_eer, 4), round(val_EER, 4),  epoch))
+                Saving_Best(model, best_path)
+            else:
+                print("Validation accuracy improve from {0} to {1} at epoch {2}".
+                    format(round(best_eer, 4), round(val_EER, 4),  epoch))
+            best_eer = val_EER
+            epochs_no_improve = 0  # reset patience
+        else:
+            epochs_no_improve += 1
+        if save_metrics:
+            Saving_Metric3(epoch=epoch, 
+                           path=metrics_path,
+                           **train_metric_values,
+                           **val_metric_values
+                        )
         if epochs_no_improve >= patience and early_stopping == True:
             print("Early stopping triggered at epoch {0}".format(epoch))
             break
