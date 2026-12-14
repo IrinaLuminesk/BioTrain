@@ -20,6 +20,7 @@ class Model(nn.Module):
         self.num_classes = num_classes
         self.backbone, self.embedding_layer = self.build_model() 
         self.head = self.build_head()
+        self.dropout = nn.Dropout(p=0.2)
     def build_model(self):
         match self.model_type:
             case 1: #Resnet50
@@ -136,6 +137,7 @@ class Model(nn.Module):
     def forward(self, x, labels=None):
         x = self.backbone(x)
         x = torch.flatten(x, 1)
+        x = self.dropout(x)
         x = self.embedding_layer(x)
 
         # L2 normalization

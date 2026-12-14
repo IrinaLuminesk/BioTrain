@@ -15,7 +15,7 @@ DATASET:
 TRAIN:
   DATA:
     PAIR_TYPE: 2 #1 Contrastive Loss, 2 Triplet Loss
-    SIMILAR_TYPE: 1 #1 Euclidean, 2 Cosine 
+    SIMILAR_TYPE: 2 #1 Euclidean, 2 Cosine 
     MARGIN: 0.5
     IMAGE_SIZE: [224, 224]
     BATCH_SIZE: 64
@@ -28,7 +28,7 @@ TRAIN:
     EMBEDDING_DIM: 512
     LEARNING_RATE_TYPE: 1 
     BEGIN_EPOCH: 0
-    END_EPOCH: 20
+    END_EPOCH: 50
     LAST_EPOCH: 0
     OPTIMIZER: "AdamW"
     RESUME: False
@@ -44,12 +44,15 @@ TRAIN:
     TAR_AT_FAR: [0.01, 0.001, 0.0001, 0.00001]
   LEARNING_RATE:
     PieceWise:
-      START_LR: 0.0001
-      MAX_LR: 0.0005
-      MIN_LR: 0.0001
+      # START_LR: 0.0001
+      # MAX_LR: 0.0005
+      # MIN_LR: 0.0001
+      START_LR: 0.00005
+      MAX_LR: 0.0003
+      MIN_LR: 0.00001
       RAMPUP_EPOCHS: 5
-      SUSTAIN_EPOCHS: 5
-      EXP_DECAY: 0.8
+      SUSTAIN_EPOCHS: 3
+      EXP_DECAY: 0.85
     WarmupCosine: 
       START_LR: 0.00001
       MAX_LR: 0.00005
