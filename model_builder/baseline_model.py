@@ -7,7 +7,7 @@ from torchvision.models import resnet50, ResNet50_Weights,\
     efficientnet_b4, EfficientNet_B4_Weights, \
     inception_v3, Inception_V3_Weights
 import torch
-
+import timm
 class Model(nn.Module):
     def __init__(self, model_type, pair_type, embedding_dim = 512):
         super().__init__()
@@ -34,35 +34,37 @@ class Model(nn.Module):
                 )
                 print("Training on Resnet50 architecture")
                 return backbone, embedding_layer
-            # case 2: #VGG16
-            #     vgg16_weights = VGG16_Weights.DEFAULT
-            #     model = vgg16(weights=vgg16_weights)
+            case 2: #VGG16
+                vgg16_weights = VGG16_Weights.DEFAULT
+                model = vgg16(weights=vgg16_weights)
 
-            #     # vgg16_classifier = list(model.classifier.children())[:6]
-            #     in_features = model.classifier[0].in_features #25088
+                # vgg16_classifier = list(model.classifier.children())[:6]
+                in_features = model.classifier[0].in_features #25088
 
-            #     backbone = nn.Sequential(*list(model.children())[:-1])
-            #     embedding_layer = nn.Sequential(
-            #         nn.Linear(in_features, self.embedding_dim),
-            #         nn.BatchNorm1d(self.embedding_dim)
-            #     )
-            #     print("Training on VGG16 architecture")
-            #     return backbone, embedding_layer
-            # case 3: #Xception
-            #     model = timm.create_model(
-            #         'xception65',
-            #         pretrained=True
-            #     )
+                backbone = nn.Sequential(*list(model.children())[:-1])
+                embedding_layer = nn.Sequential(
+                    nn.Linear(in_features, 1024),
+                    nn.ReLU(inplace=True),
+                    nn.Linear(1024, self.embedding_dim)
+                )
+                print("Training on VGG16 architecture")
+                return backbone, embedding_layer
+            case 3: #Xception
+                model = timm.create_model(
+                    'xception65',
+                    pretrained=True
+                )
 
-            #     in_features = model.get_classifier().in_features
+                in_features = model.get_classifier().in_features
                 
-            #     backbone = nn.Sequential(*list(model.children())[:-1])
-            #     embedding_layer = nn.Sequential(
-            #         nn.Linear(in_features, self.embedding_dim),
-            #         nn.BatchNorm1d(self.embedding_dim)
-            #     )
-            #     print("Training on Xception65 architecture")
-            #     return backbone, embedding_layer
+                backbone = nn.Sequential(*list(model.children())[:-1])
+                embedding_layer = nn.Sequential(
+                    nn.Linear(in_features, 1024),
+                    nn.ReLU(inplace=True),
+                    nn.Linear(1024, self.embedding_dim)
+                )
+                print("Training on Xception65 architecture")
+                return backbone, embedding_layer
             # case 4: #EfficientNetB4
             #     model = efficientnet_b4(weights=EfficientNet_B4_Weights.DEFAULT)
 
